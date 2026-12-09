@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+*:Zone.Identifier
+
+# 决策 S4-01：项目内部的工作文件，含个人信息，不进公开仓库
+AGENTS.md
+ARCHITECTURE.md
+progress.md
+feature_list.json
+docs/decisions/G-01-项目工作方式.md
+.agents/
