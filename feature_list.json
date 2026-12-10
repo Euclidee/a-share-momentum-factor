@@ -1,0 +1,270 @@
+{
+  "_说明": {
+    "status": "todo | doing | 待验收 | done。AI 最多标到 待验收，只有作者能标 done。",
+    "acceptance": "验收项取自 ARCHITECTURE.md 完成标准，AI 不得自行增删或放宽。每项 passed 只能由作者改为 true。",
+    "needs_decision": "开工前必须由作者拍板的问题（只列问题，不含答案）。拍板后在 decisions 里填决策编号。",
+    "evidence": "AI 填写：运行命令、输出路径、测试名。"
+  },
+  "tasks": [
+    {
+      "id": "S0-1",
+      "stage": 0,
+      "title": "把研究问题写成一句话",
+      "status": "待验收",
+      "needs_decision": [
+        "因子的精确表达式（价格口径、回看窗口长度、窗口按什么日历计数）",
+        "股票池（市场范围、板块）",
+        "样本期起止日期",
+        "预测期（预测多远的收益）以及下期收益的精确表达式"
+      ],
+      "decisions": [
+        "S0-01",
+        "S0-02",
+        "S0-03",
+        "S0-04"
+      ],
+      "acceptance": [
+        {
+          "item": "README 第一段就是这句话，后面每一步都对应它的某个部分",
+          "passed": false
+        }
+      ],
+      "evidence": [
+        "README.md 第一段为研究问题一句话，下接四个组成部分与决策文件的对照表",
+        "\"后面每一步都对应它的某个部分\"要等阶段 1~3 写进 README 后才能完整检查",
+        "src/momentum/config.py 常量与四个决策一致：tests/test_alignment.py::test_config_matches_decisions"
+      ]
+    },
+    {
+      "id": "S1-1",
+      "stage": 1,
+      "title": "拉取原始数据（含已退市股票）",
+      "status": "待验收",
+      "needs_decision": [
+        "数据源",
+        "股票列表的来源和范围",
+        "拉取哪些字段、什么复权口径",
+        "\"当天处于上市状态\"的判定：上市日、退市日当天算不算上市（S0-02 的落地口径）",
+        "存托凭证（CDR，如 sh.689009）算不算 A 股",
+        "改代码造成的同一公司两个代码（如 sz.300114 → sz.302132）怎么处理"
+      ],
+      "decisions": [
+        "S1-01",
+        "S1-02",
+        "S1-03",
+        "S1-04",
+        "S1-05",
+        "S1-14"
+      ],
+      "acceptance": [],
+      "evidence": [
+        "uv run python scripts/s1_1_fetch_baostock.py：股票池 5262 只全部拉到，失败 0（日志 data/logs/s1_1_fetch_20261206_145729.log，用时 3355 秒）",
+        "uv run python scripts/s1_1_check_raw.py → outputs/s1_1_raw_check/summary.md：上市日缺行 0、日历外日期 0、重复行 0、按价格找到的重复代码对 0；后复权断点 14 行，其中相对误差 > 1e-4 的 2 处（sz.302132 2025-02-18、sz.000002 2025-01-09），待 S1-2 决定怎么处理",
+        "测试：tests/test_universe.py（剔除规则、上市判定、上市判定不看未来）、tests/test_rawcheck.py",
+        "不复权补拉（S1-14）：5262 只全部拉到，失败 0（data/logs/s1_1_fetch_raw_20261208_200431.log）；检查 outputs/s1_1_unadjusted_check.md：与后复权的 (code, date, tradestatus, isST) 完全一致，非除权日比值跳变 2 行（正是 S1-06 的 2 个断点，修正后 0 行），抽 3 只分红股除权日 preclose 均 < 前一日 close"
+      ]
+    },
+    {
+      "id": "S1-2",
+      "stage": 1,
+      "title": "清洗成日期 × 股票面板，标记可交易性",
+      "status": "待验收",
+      "needs_decision": [
+        "停牌日怎么处理",
+        "涨跌停日怎么处理",
+        "新股剔除规则",
+        "ST 股票怎么处理",
+        "退市股票的处理方式",
+        "回看窗口内有效交易日不足时怎么办",
+        "t+1 到 t+6 之间不可交易或退市的样本怎么处理（S0-04 留到 S1-2）",
+        "后复权价断点怎么处理：sz.302132 在 2025-02-18 之前的价格是不复权价（+462% 假涨幅）；sz.000002 在 2025-01-09 复权因子无故变化约 1.2%",
+        "涨跌停用什么判定：后复权 pctChg 近似，还是补拉不复权价精确计算",
+        "退市整理期的股票是否留在横截面里"
+      ],
+      "decisions": [
+        "S1-06",
+        "S1-07",
+        "S1-08",
+        "S1-11",
+        "S1-12",
+        "S1-13",
+        "S1-17",
+        "S1-18",
+        "S1-19"
+      ],
+      "acceptance": [
+        {
+          "item": "能举出至少两处\"如果不小心就会用到未来数据\"的地方，并指出代码在哪一行处理的",
+          "passed": false
+        }
+      ],
+      "evidence": [
+        "摸底统计（规则定之前）：uv run python scripts/s1_2_explore.py → outputs/s1_2_explore/summary.md",
+        "规则实现：src/momentum/cleaning.py、tradability.py、factors.py:mom_with_rules、returns.py:forward_return_raw/forward_return_exec/delist_end_price、universe.py:new_stock_mask、sample.py:build_sample",
+        "未来函数清单（对应验收项）：docs/lookahead_checklist.md，6 处，每处写了代码行和测试名",
+        "样本漏斗：outputs/s1_3_sample_funnel.md",
+        "测试：uv run pytest -q -m \"not network\" 66 passed（tests/test_rules.py 含未知前缀报错、ROUND_HALF_UP 与 Decimal 对照、整理期阈值 25/26 边界、只在满足差值的 1→0 里取最早、整理期首日不判断涨跌停、t+6 停牌直到退市）",
+        "涨跌停新旧对比：outputs/s1_3_limit_compare.md（830 个 (日期, 股票) 判断不同）",
+        "未来函数清单更新到 8 处：docs/lookahead_checklist.md"
+      ]
+    },
+    {
+      "id": "S1-3",
+      "stage": 1,
+      "title": "计算因子值和下期收益，并手工核对",
+      "status": "待验收",
+      "needs_decision": [
+        "t 日因子对应的收益区间（从哪天到哪天，用什么价格）"
+      ],
+      "decisions": [
+        "S0-01",
+        "S0-04",
+        "S1-06",
+        "S1-07",
+        "S1-08",
+        "S1-11",
+        "S1-12",
+        "S1-13",
+        "S1-17",
+        "S1-18",
+        "S1-19"
+      ],
+      "acceptance": [
+        {
+          "item": "随机抽 3 只股票、3 个日期，手工核对因子值和下期收益，确认和表一致",
+          "passed": false
+        }
+      ],
+      "evidence": [
+        "uv run python scripts/s1_3_build_factor.py → data/processed/factor_return.parquet，2487233 行；MOM20 非空 2399186；MOM20 与 ret_raw 都非空 2396513（阶段 2）；MOM20 与 ret_exec 都非空 2365992（阶段 3）",
+        "uv run python scripts/s1_3_hand_check.py --seed 0 → outputs/s1_3_hand_check.md：随机 3 只 × 3 天 + 15 个特殊情形 + 涨停日、跌停日各一个（Decimal 手算涨跌停价），共 94 个数从原始 CSV 独立重算，不一致 0"
+      ]
+    },
+    {
+      "id": "S2-1",
+      "stage": 2,
+      "title": "RankIC 序列与统计量",
+      "status": "待验收",
+      "needs_decision": [
+        "IC 的计算方式（Spearman 之外是否也算普通 IC、并列排名怎么处理）",
+        "IC 序列的采样频率（预测期大于 1 天时是否用重叠样本）",
+        "当天横截面股票数太少时是否跳过"
+      ],
+      "decisions": [
+        "S2-01",
+        "S2-02",
+        "S2-03"
+      ],
+      "acceptance": [
+        {
+          "item": "画出 RankIC 的时间序列和累计曲线，写下均值、标准差、IR，以及 IC 为正的天数占比",
+          "passed": false
+        },
+        {
+          "item": "能指出累计曲线在哪段时间变平或反向，并试着说出那段时间市场发生了什么",
+          "passed": false
+        }
+      ],
+      "evidence": [
+        "实现：src/momentum/evaluation.py:daily_ic、subsample、ic_summary；scripts/s2_1_rank_ic.py；tests/test_ic.py 7 个",
+        "uv run python scripts/s2_1_rank_ic.py → outputs/s2_1_rank_ic.png（每日柱状 + 累计曲线）、outputs/s2_1_ic_summary.md：RankIC 每日均值 −0.0733、标准差 0.1743、IC>0 占比 29.9%；每 5 天取一点 IR −0.376、t = −3.70",
+        "累计曲线变平/反向的区间：outputs/s2_1_ic_summary.md 按月表和分段表；市场事件线索见 progress.md 2026-12-08 S2-1 条目"
+      ]
+    },
+    {
+      "id": "S3-1",
+      "stage": 3,
+      "title": "分组回测与多空组合",
+      "status": "待验收",
+      "needs_decision": [
+        "分组数",
+        "调仓频率，以及和预测期的关系",
+        "组内加权方式",
+        "年化收益、年化波动、夏普、最大回撤的精确公式（年化天数、无风险利率）"
+      ],
+      "decisions": [
+        "S3-01",
+        "S3-02",
+        "S3-03",
+        "S3-04"
+      ],
+      "acceptance": [
+        {
+          "item": "画出各组净值曲线和多空曲线，列出各组年化收益，写一句话评价是否单调",
+          "passed": false
+        },
+        {
+          "item": "写下多空组合的年化收益、夏普、最大回撤",
+          "passed": false
+        }
+      ],
+      "evidence": [
+        "实现：src/momentum/backtest.py:assign_groups、rebalance_dates、group_period_returns、nav、perf_stats；scripts/s3_1_group_backtest.py；tests/test_backtest.py 10 个（手算净值/年化/回撤、并列同组、调仓日分组不看其他日子）",
+        "uv run python scripts/s3_1_group_backtest.py → outputs/s3_1_nav.png（各组净值 + 多空）、outputs/s3_1_group_backtest.md（各组年化表、单调性一句话、多空指标、顺延/退市占比、起点敏感性）、outputs/s3_1_group_period_returns.csv",
+        "第 1~5 组年化 +36.1% / +31.8% / +26.2% / +20.8% / −5.0%，严格单调递减；多空（第 5 组 − 第 1 组）年化 −34.9%、夏普 −1.30、最大回撤 64.2%",
+        "补充检查 uv run python scripts/s3_1_extra_checks.py → outputs/s3_1_extra_checks.md：R_raw 与 R_exec 并排、各组 t+1 涨停买不进的样本数、退市终点价 467→915 拆分、换手率与盈亏平衡成本估算"
+      ]
+    },
+    {
+      "id": "S4-1",
+      "stage": 4,
+      "title": "README 与口述准备",
+      "status": "doing",
+      "needs_decision": [
+        "GitHub 仓库名和是否公开"
+      ],
+      "decisions": [
+        "S4-01"
+      ],
+      "acceptance": [
+        {
+          "item": "GitHub 上能打开 README，图能显示",
+          "passed": false
+        },
+        {
+          "item": "不看稿说完 2 分钟口述，录音听一遍，确认没有跳步（作者本人完成）",
+          "passed": false
+        },
+        {
+          "item": "把阶段 1~3 的\"面试怎么问\"写成答案，加进作者的复习笔记（mock 问题清单）",
+          "passed": false
+        }
+      ],
+      "evidence": [
+        "README.md 初稿（2026-12-08），作者确认后 commit 038a9a7「A 股动量因子研究 v1：阶段 0~3 与 README 初稿」，89 个文件，push 到 git@github.com:Euclidee/a-share-momentum-factor.git 的 main 分支",
+        "验收项 1 的证据：https://github.com/Euclidee/a-share-momentum-factor 页面 README 正常渲染，两张图（outputs/s2_1_rank_ic.png、outputs/s3_1_nav.png）都加载出来，naturalWidth 1800；git ls-remote 的 main = 038a9a7，与本地一致；AGENTS.md、progress.md 在远端 404（没有公开）",
+        "README 里待作者补写的三节：那段时间市场发生了什么、我踩过的坑、关于本项目的工作方式"
+      ]
+    },
+    {
+      "id": "S5-1",
+      "stage": 5,
+      "title": "（后续，占位）行业与市值中性化",
+      "status": "todo",
+      "needs_decision": [],
+      "decisions": [],
+      "acceptance": [
+        {
+          "item": "中性化前后的 IC、IR 和分组结果放在同一张表里对比，写一段解释",
+          "passed": false
+        }
+      ],
+      "evidence": []
+    },
+    {
+      "id": "S6-1",
+      "stage": 6,
+      "title": "（后续，占位）交易成本与稳健性",
+      "status": "todo",
+      "needs_decision": [],
+      "decisions": [],
+      "acceptance": [
+        {
+          "item": "README 多一节\"稳健性\"，至少一张表比较不同窗口或样本期的结果，结论写明在哪些条件下成立、哪些条件下不成立",
+          "passed": false
+        }
+      ],
+      "evidence": []
+    }
+  ]
+}
